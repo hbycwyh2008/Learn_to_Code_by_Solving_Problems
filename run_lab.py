@@ -14,6 +14,7 @@ import sys
 import platform
 from datetime import datetime, timezone
 import xml.etree.ElementTree as ET
+from student_report import build_report, open_report
 
 ROOT = Path(__file__).resolve().parent
 INDEX = json.loads((ROOT / "problem_index.json").read_text(encoding="utf-8"))
@@ -64,6 +65,7 @@ def main():
     p.add_argument("problem", choices=INDEX.keys())
     p.add_argument("--seconds", type=int, default=30)
     p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--no-open", action="store_true", help="Generate report without opening browser")
     a = p.parse_args()
     if a.seconds < 1: p.error("seconds must be positive")
     problem = ROOT / INDEX[a.problem]
@@ -131,6 +133,13 @@ def main():
     finally:
         (work/"summary.json").write_text(json.dumps(summary,indent=2,ensure_ascii=False),encoding="utf-8")
         print("Research data:",work/"summary.json")
+        try:
+            student_page = build_report(work, summary)
+            print("Student report:", student_page)
+            if not a.no_open and not open_report(student_page):
+                print("Open the student report in your browser:", student_page)
+        except (OSError, ValueError, TypeError) as exc:
+            print("Student report generation failed; original reports are retained:", exc, file=sys.stderr)
     return 0 if summary["status"]=="complete" else 1
 
 if __name__ == "__main__":
