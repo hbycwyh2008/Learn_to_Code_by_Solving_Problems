@@ -14,7 +14,6 @@ import sys
 import platform
 from datetime import datetime, timezone
 import xml.etree.ElementTree as ET
-from student_report import build_report, open_report
 
 ROOT = Path(__file__).resolve().parent
 INDEX = json.loads((ROOT / "problem_index.json").read_text(encoding="utf-8"))
@@ -60,6 +59,31 @@ def report(work, stage, targets, env):
                 missing_lines=item.get("missing_lines",[]),missing_branches=item.get("missing_branches",[]),
                 executed_lines=item.get("executed_lines",[]),executed_branches=item.get("executed_branches",[]))
 
+def report_io(work, env):
+    """Run the whole program separately; do not mix I/O with function coverage."""
+    out = work / "reports" / "io"
+    out.mkdir(parents=True)
+    code = invoke([sys.executable, "-m", "pytest", "-c", "lab_pytest.ini",
+                   "--confcutdir=.", "test_io.py", "-v",
+                   "--html=" + str(out / "test_report.html"), "--self-contained-html",
+                   "--junitxml=" + str(out / "junit.xml")],
+                  work, env.copy(), out / "pytest.log", 120)
+    counts = dict(total=0, passed=0, failed=0, errors=0, skipped=0, xfailed=0)
+    xml = out / "junit.xml"
+    if xml.is_file():
+        cases = ET.parse(xml).getroot().findall(".//testcase")
+        counts["total"] = len(cases)
+        for case in cases:
+            skip = case.find("skipped")
+            if case.find("error") is not None: counts["errors"] += 1
+            elif case.find("failure") is not None: counts["failed"] += 1
+            elif skip is not None: counts["xfailed" if skip.get("type") == "pytest.xfail" else "skipped"] += 1
+            else: counts["passed"] += 1
+    complete = code in (0, 1) and counts["passed"] + counts["failed"] > 0 and not counts["errors"]
+    return dict(status="complete" if complete else "incomplete",
+                test_counts=counts, pytest_exit_code=code)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("problem", choices=INDEX.keys())
@@ -78,6 +102,8 @@ def main():
     try:
         summary["versions"] = {x:metadata.version(x) for x in ("pytest","pynguin","pytest-cov","pytest-html")}
         names = ("solution.py", "test_manual.py")
+        if (problem / "test_io.py").is_file():
+            names += ("test_io.py",)
         for name in names:
             shutil.copy2(problem / name, work / name)
         # Extract literal identity without importing or executing it.
@@ -103,6 +129,13 @@ def main():
         counts = summary["manual"]["test_counts"]
         if counts["passed"] + counts["failed"] == 0:
             raise RuntimeError("Add and execute at least one independent manual test before Pynguin feedback.")
+        if "test_io.py" not in names:
+            summary["io"] = {"status": "not_available"}
+            raise RuntimeError("Missing test_io.py: sync the new I/O test template before Pynguin feedback.")
+        summary["io"] = report_io(work, env)
+        verify()
+        if summary["io"]["status"] != "complete":
+            raise RuntimeError("Fill and execute at least one I/O test; check reports/io/pytest.log.")
         generated = work / "generated_tests"
         generated.mkdir()
         exe = Path(sys.executable).with_name("pynguin.exe" if os.name=="nt" else "pynguin")
@@ -134,11 +167,12 @@ def main():
         (work/"summary.json").write_text(json.dumps(summary,indent=2,ensure_ascii=False),encoding="utf-8")
         print("Research data:",work/"summary.json")
         try:
+            from student_report import build_report, open_report
             student_page = build_report(work, summary)
             print("Student report:", student_page)
             if not a.no_open and not open_report(student_page):
                 print("Open the student report in your browser:", student_page)
-        except (OSError, ValueError, TypeError) as exc:
+        except (ImportError, OSError, ValueError, TypeError) as exc:
             print("Student report generation failed; original reports are retained:", exc, file=sys.stderr)
     return 0 if summary["status"]=="complete" else 1
 

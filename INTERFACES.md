@@ -105,3 +105,5 @@ These are course-specific adapters, not original book signatures. Use the commen
 | C10E08 | [C10E08_Party_Lamps](Chapter_10_Big_O/Exercises/C10E08_Party_Lamps) | `solve(data: str) -> str` |
 
 Every `solution.py` also contains `get_name() -> str`. Return a nonempty string literal, use an alias for public work, and retain the `# pragma: no cover` marker. Do not add identity tests to `test_manual.py`.
+
+Every problem also requires an executable `if __name__ == "__main__":  # pragma: no cover` block for original judge input/output. `test_io.py` checks full-program behavior independently of function-level coverage. Use input/print or the specified files as appropriate.

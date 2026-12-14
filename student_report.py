@@ -75,6 +75,17 @@ def build_report(work, summary):
             return f'<div class="bar"><i style="width:{v:.2f}%"></i></div>{fmt(v,"%")}'
         coverage_rows.append(f"<tr><th>{esc(label)}</th><td>{bar(a)}</td>"
                              f"<td>{bar(b)}</td><td>{gain}</td></tr>")
+    io_stage = summary.get("io") or {}
+    io_status = io_stage.get("status", "not_recorded")
+    io_rows = "".join(
+        f"<tr><th>{esc(label)}</th><td>{fmt(metric(io_stage,key))}</td></tr>"
+        for key, label in (("total","Total / 总数"),("passed","Passed / 通过"),
+                           ("failed","Failed / 失败"),("errors","Errors / 错误"),
+                           ("skipped","Skipped / 跳过"),("xfailed","XFailed / 预期失败")))
+    io_section = f"""<section><h2>01B · End-to-end I/O / 完整输入输出测试</h2>
+<p>Status / 状态: {esc(io_status)}</p><div class="scroll"><table><thead><tr><th>Metric / 指标</th><th>I/O</th></tr></thead><tbody>{io_rows}</tbody></table></div>
+<div class="links">{link(work,"reports/io/test_report.html","I/O report / 输入输出测试详情")}{link(work,"test_io.py","I/O test snapshot / 输入输出测试快照")}{link(work,"reports/io/pytest.log","I/O log / 日志")}</div>
+<p>检查输入读取、数据类型转换、多行处理、文件读写和输出格式。此测试启动完整程序，但不计入自主/联合函数覆盖率。它由学生自己设计，不能替代教师独立判题。旧实验没有此数据时显示 N/A。</p></section>"""
     coverage_gain = summary.get("coverage_gain_percentage_points")
     gain_text = f"{coverage_gain:+.2f} pp" if number(coverage_gain) else "N/A"
     mt, ct = metric(manual,"total"), metric(combined,"total")
@@ -123,6 +134,7 @@ ol{padding-left:23px}li{padding:4px 0}.scroll{overflow-x:auto}
 <section><h2>01 · Test Results / 测试结果</h2><div class="scroll"><table><thead><tr><th>Metric / 指标</th><th>Manual / 自主</th><th>Combined / 联合</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div>
 {failure_note}<p class="muted">全部通过只说明通过了已执行的测试，不代表符合所有题目要求。Complete 表示流程完成，不代表全通过。</p>
 <div class="links">{manual_links}{combined_links}</div></section>
+{io_section}
 <section><h2>02 · Coverage Comparison / 覆盖率对比</h2><div class="scroll"><table><thead><tr><th>Metric / 指标</th><th>Manual</th><th>Combined</th><th>Change / 变化</th></tr></thead><tbody>{''.join(coverage_rows)}</tbody></table></div>
 <p class="muted">pp = percentage points / 百分点。N/A 表示不可用；没有分支的函数不需要追求分支覆盖率。100% 覆盖率也不等于正确率。</p></section>
 <section><h2>03 · Coverage Gaps / 遗漏的代码路径</h2><h3>Manual missing lines / 自主测试未覆盖行</h3><div class="path">{esc(paths_text(manual.get("missing_lines")))}</div>
@@ -137,6 +149,7 @@ ol{padding-left:23px}li{padding:4px 0}.scroll{overflow-x:auto}
 <p>阅读生成测试的输入及断言，判断它们是否符合原题输入约束。Pynguin 通常根据当前实现生成断言，不能替代题目规范或教师标准测试。不要直接照抄生成断言。</p></section>
 <section><h2>05 · Reflect &amp; Transfer / 反思与迁移</h2><ol>
 <li>我独立设计了哪些正常、边界、极端测试？预期输出如何推导？</li>
+<li>我的程序能否独立读取原题输入并输出正确格式？数据转换、换行或文件读写哪里需要改进？</li>
 <li>哪些输入、语句或分支被遗漏？为什么？</li>
 <li>Pynguin 发现了什么新情况？这些情况符合原题约束吗？</li>
 <li>如果发现问题，我需要修改测试、代码，还是两者？</li>
